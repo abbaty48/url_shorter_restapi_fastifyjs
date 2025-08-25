@@ -32,6 +32,26 @@ function conflict(aList, bList) {
 	return string;
 }
 
+async function query(request, reply) {
+	try {
+		const { shortCode } = request.params;
+		const { url } = request.query;
+		const filter = shortCode ? { shortCode } : { url };
+		return (
+			(await this.mongo.db.collection("urls").findOne(filter)) ||
+			reply
+				.code(404)
+				.send(
+					"That short code seems not to be associated with any url, definitly its not registed.",
+				)
+		);
+	} catch (error) {
+		reply
+			.code(500)
+			.send(`Sorry, something went wrong, REASON: ${error?.message}`);
+	}
+}
+
 const shortCodeSchemaParam = {
 	schema: {
 		params: {
@@ -55,6 +75,7 @@ const shortCodeSchemaBody = {
 		},
 	},
 };
+
 const shortCodeSchema = {
 	schema: {
 		params: shortCodeSchemaParam.schema,
@@ -64,28 +85,11 @@ const shortCodeSchema = {
 
 export default fastifyPlugin(async (app) => {
 	app
-		.get(
-			"/shorten/:shortCode",
-			{ schema: shortCodeSchemaParam },
-			async (request, reply) => {
-				try {
-					return (
-						(await app.mongo.db
-							.collection("urls")
-							.findOne({ shortCode: request.params.shortCode })) ||
-						reply
-							.code(404)
-							.send(
-								"That short code seems not to be associated with any url, definitly its not registed.",
-							)
-					);
-				} catch (error) {
-					reply
-						.code(500)
-						.send(`Sorry, something went wrong, REASON: ${error?.message}`);
-				}
-			},
-		)
+		.get("/shorten/:shortCode", {
+			schema: shortCodeSchemaParam,
+			handler: query,
+		})
+		.get("/shorten?url", { handler: query })
 		.post(
 			"/shorten",
 			{
@@ -148,5 +152,24 @@ export default fastifyPlugin(async (app) => {
 				}
 			},
 		)
-		.delete("/", async (request) => { });
+		.delete(
+			"/shorten/:shortCode",
+			{ schema: shortCodeSchemaParam },
+			async (request) => {
+				try {
+					const { acknowledged, deletedCount } = await app.mongo.db
+						.collection("urls")
+						.deleteOne({ shortCode: request.params.shortCode });
+					return acknowledged || (acknowledged && deletedCount)
+						? true
+						: "Sorry, could not delete a url and it associated shortCode at the moment, it might not be found or deleted or something went wrong.";
+				} catch (error) {
+					reply
+						.code(500)
+						.send(
+							`Sorry, something went wrong on our side, REASON: ${error?.message}`,
+						);
+				}
+			},
+		);
 });
