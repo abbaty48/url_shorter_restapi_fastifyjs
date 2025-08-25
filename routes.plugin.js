@@ -2,7 +2,7 @@ import fastifyPlugin from "fastify-plugin";
 
 function genShorten() {
 	const dictionary =
-		"!@#$%^&*ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890";
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890";
 	let picked = [];
 	for (let i = 0; i < 8; i++) {
 		picked.push(dictionary[Math.floor(Math.random() * dictionary.length)]);
@@ -33,9 +33,42 @@ function conflict(aList, bList) {
 	return string;
 }
 
+const shortCodeSchemaParam = {
+	schema: {
+		params: {
+			type: "object",
+			required: "shortCode",
+			properties: {
+				shortCode: { type: "string" },
+			},
+		},
+	},
+};
+
 export default fastifyPlugin(async (app) => {
 	app
-		.get("/", async (request) => { })
+		.get(
+			"/shorten/:shortCode",
+			{ schema: shortCodeSchemaParam },
+			async (request, reply) => {
+				try {
+					return (
+						(await app.mongo.db
+							.collection("urls")
+							.findOne({ shortCode: request.params.shortCode })) ||
+						reply
+							.code(404)
+							.send(
+								"That short code seems not to be associated with any url, definitly its not registed.",
+							)
+					);
+				} catch (error) {
+					reply
+						.code(500)
+						.send(`Sorry, something went wrong, REASON: ${error?.message}`);
+				}
+			},
+		)
 		.post(
 			"/shorten",
 			{
