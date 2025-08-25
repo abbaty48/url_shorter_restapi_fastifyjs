@@ -29,7 +29,6 @@ function conflict(aList, bList) {
 			string += aList[x] + bList[x];
 		}
 	}
-	console.log("STRING: ", string);
 	return string;
 }
 
@@ -42,6 +41,24 @@ const shortCodeSchemaParam = {
 				shortCode: { type: "string" },
 			},
 		},
+	},
+};
+
+const shortCodeSchemaBody = {
+	schema: {
+		body: {
+			type: "object",
+			required: ["url"],
+			properties: {
+				url: { type: "string" },
+			},
+		},
+	},
+};
+const shortCodeSchema = {
+	schema: {
+		params: shortCodeSchemaParam.schema,
+		body: shortCodeSchemaBody.body,
 	},
 };
 
@@ -72,15 +89,7 @@ export default fastifyPlugin(async (app) => {
 		.post(
 			"/shorten",
 			{
-				schema: {
-					body: {
-						type: "object",
-						required: ["url"],
-						properties: {
-							url: { type: "string" },
-						},
-					},
-				},
+				schema: shortCodeSchemaBody,
 			},
 			async (request, reply) => {
 				try {
@@ -116,6 +125,28 @@ export default fastifyPlugin(async (app) => {
 				}
 			},
 		)
-		.put("/", async (request) => { })
+		.put(
+			"/shorten/:shortCode",
+			{ schema: shortCodeSchema },
+			async (request) => {
+				try {
+					const { acknowledged, modifiedCount } = await app.mongo.db
+						.collection("urls")
+						.updateOne(
+							{ shortCode: request.params.shortCode },
+							{ $set: { url: request.body.url } },
+						);
+					return acknowledged || (acknowledged && modifiedCount)
+						? genShorten()
+						: "Sorry, could not update a url associated with this shortCode, it might not be found or something went wrong.";
+				} catch (error) {
+					reply
+						.code(500)
+						.send(
+							`Sorry, something went wrong on our side, REASON: ${error?.message}`,
+						);
+				}
+			},
+		)
 		.delete("/", async (request) => { });
 });
